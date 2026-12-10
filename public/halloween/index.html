@@ -248,34 +248,55 @@ for (let i = 0; i < 14; i++) {
 }
 
 // ---------- the guests ----------
-const DANCES = ['Thriller', 'Twist', 'Hip hop', 'Swing'];
-let currentDance = 'Thriller';
+/* Polyfork's clip library changes over time (Thriller, Twist, Hip hop and Swing
+ * were withdrawn), and animate() rejects the whole character if any one clip is
+ * missing. So read the live list first, ask only for clips that exist, and fall
+ * back along each move's list, ending on Idle. */
+const AVAILABLE = await fetch(`${CDN}anim-index.json`)
+  .then((r) => (r.ok ? r.json() : { clips: [] }))
+  .then((d) => new Set((d.clips || []).map((c) => c.name)))
+  .catch(() => new Set());
+const pick = (...names) => names.find((n) => AVAILABLE.has(n)) || 'Idle';
+
+const DANCES = [
+  { label: 'Dance', clip: pick('Dance') },
+  { label: 'Zombie shuffle', clip: pick('Zombie walk', 'Zombie idle', 'Dance') },
+  { label: 'Spellcast', clip: pick('Spell idle', 'Spell cast', 'Dance') },
+  { label: 'Head bob', clip: pick('Agree', 'Dance') },
+];
+let currentDance = DANCES[0];
 const dancers = [];
 const others = [];
 const guests = [
-  { id: 'teen-zombie-b5bb27',          at: [0, 0, -1.6], ry: 0,    role: 'lead' },
+  { id: 'teen-zombie-b5bb27',          at: [0, 0, -1.6], ry: 0,    role: 'dance' },
   { id: 'kid-witch-01c770',            at: [-2.2, 0, 0.4], ry: 15, role: 'dance' },
   { id: 'kid-in-a-skeleton-6bb49d',    at: [2.2, 0, 0.4], ry: -15, role: 'dance' },
   { id: 'kid-in-a-pumpkin-169f79',     at: [-1.1, 0, 1.6], ry: 5,  role: 'dance' },
   { id: 'kid-in-a-bedsheet-f9c403',    at: [1.1, 0, 1.6], ry: -5,  role: 'dance' },
   { id: 'kid-in-a-caped-663f11',       at: [-2.6, 0, -1.8], ry: 25, role: 'dance' },
   { id: 'kid-in-a-black-2e5f87',       at: [2.6, 0, -1.8], ry: -25, role: 'dance' },
-  { id: 'neighbour-handing-out-candy-2c1159', at: [6.6, 0, -5.4], ry: -35, role: 'Idle' },
-  { id: 'parent-chaperone-79e535',     at: [-6.4, 0, -3.6], ry: 40, role: 'Drinking' },
-  { id: 'pumpkin-stand-keeper-77ced9', at: [11.8, 0, -1.2], ry: -100, role: 'Laughing' },
+  { id: 'neighbour-handing-out-candy-2c1159', at: [6.6, 0, -5.4], ry: -35, role: pick('Talking') },
+  { id: 'parent-chaperone-79e535',     at: [-6.4, 0, -3.6], ry: 40, role: pick('Arms folded') },
+  { id: 'pumpkin-stand-keeper-77ced9', at: [11.8, 0, -1.2], ry: -100, role: pick('Agree') },
 ];
+// play a dance slightly out of step with the others, like real kids
+function dance(anim, d, { fade = 0.4, timeScale = 1 } = {}) {
+  const action = anim.play(d.clip, { fade, timeScale });
+  const len = action.getClip().duration;
+  if (len > 0) action.time = Math.random() * len;
+}
 const mixers = [];
 for (const g of guests) {
   jobs.push(place(g.id, { at: g.at, ry: g.ry }).then(async (obj) => {
     if (!obj) return;
     try {
-      const clips = g.role === 'dance' || g.role === 'lead' ? ['Idle', ...DANCES] : ['Idle', g.role];
+      const wanted = g.role === 'dance' ? DANCES.map((d) => d.clip) : [g.role];
+      const clips = [...new Set(['Idle', ...wanted])];
       const anim = await animate(obj, { clips });
       mixers.push(anim);
-      if (g.role === 'dance' || g.role === 'lead') {
+      if (g.role === 'dance') {
         dancers.push(anim);
-        anim.play(currentDance, { fade: 0 });
-        anim.mixer.setTime(Math.random() * 0.4); // a little out of sync, like real kids
+        dance(anim, currentDance, { fade: 0 });
       } else {
         anim.play(g.role, { fade: 0 });
         others.push(anim);
@@ -381,11 +402,11 @@ for (let i = 0; i < 26; i++) {
 const danceRow = document.getElementById('dances');
 for (const d of DANCES) {
   const b = document.createElement('button');
-  b.textContent = d; b.setAttribute('aria-pressed', String(d === currentDance));
+  b.textContent = d.label; b.setAttribute('aria-pressed', String(d === currentDance));
   b.onclick = () => {
     currentDance = d;
     danceRow.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    dancers.forEach((a) => a.play(d, { fade: 0.4 }));
+    dancers.forEach((a) => dance(a, d));
   };
   danceRow.appendChild(b);
 }
@@ -411,8 +432,8 @@ document.getElementById('treat').onclick = () => {
   toast.style.opacity = 1;
   setTimeout(() => (toast.style.opacity = 0), 1600);
   flashUntil = clock.elapsedTime + 1.2; // lightning
-  dancers.forEach((a) => a.play('Hip hop', { fade: 0.2 }));
-  setTimeout(() => dancers.forEach((a) => a.play(currentDance, { fade: 0.4 })), 2400);
+  dancers.forEach((a) => dance(a, DANCES[0], { fade: 0.2, timeScale: 1.8 })); // a candy-fuelled frenzy
+  setTimeout(() => dancers.forEach((a) => dance(a, currentDance)), 2400);
 };
 
 // ---------- go ----------
