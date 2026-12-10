@@ -39,6 +39,18 @@ export const Header: React.FC<HeaderProps> = ({ onLoginClick }) => {
               {item}
             </a>
           ))}
+          <a
+            href="/halloween/index.html"
+            className="text-sm font-semibold text-orange-400 hover:text-orange-300 transition-colors"
+          >
+            🎃 Halloween Bash
+          </a>
+          <a
+            href="/christmas/index.html"
+            className="text-sm font-semibold text-red-400 hover:text-red-300 transition-colors"
+          >
+            🎄 Christmas Village
+          </a>
         </nav>
 
         {/* CTA */}
