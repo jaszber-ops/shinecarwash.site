@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHINE Christmas Village</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1430;
+      --panel: rgba(10, 18, 40, 0.72);
+      --line: rgba(255, 255, 255, 0.14);
+      --ink: #f6f3ec;
+      --muted: rgba(246, 243, 236, 0.66);
+      --red: #d62b2b;
+      --green: #1f8a55;
+      --gold: #ffd36b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; }
+    #ui { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    h1 { margin: 0; font-family: 'Mountains of Christmas', Inter, serif; font-weight: 700; font-size: clamp(34px, 6vw, 66px); line-height: 0.95; color: var(--gold); text-shadow: 0 0 18px rgba(255, 211, 107, 0.5), 0 2px 0 #000; }
+    h1 span { color: #fff; }
+    .sub { margin-top: 6px; font-size: 13px; color: var(--muted); max-width: 36ch; }
+    a.back { pointer-events: auto; color: var(--muted); font-size: 13px; text-decoration: none; border: 1px solid var(--line); padding: 8px 12px; border-radius: 999px; background: var(--panel); backdrop-filter: blur(8px); white-space: nowrap; }
+    a.back:hover { color: var(--ink); }
+    .panel { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; backdrop-filter: blur(10px); display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; max-width: 100%; align-self: center; }
+    .group { display: flex; flex-direction: column; gap: 6px; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { font: 600 13px Inter, sans-serif; color: var(--ink); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+    button:hover { background: rgba(255, 255, 255, 0.14); }
+    button[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+    #gift { background: var(--green); border-color: var(--green); }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 5; transition: opacity 0.6s; }
+    #loading div { text-align: center; }
+    #loading .big { font-family: 'Mountains of Christmas', Inter, serif; font-size: 44px; color: var(--gold); }
+    #loading .small { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    #toast { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); font-family: 'Mountains of Christmas', Inter, serif; font-size: clamp(32px, 5vw, 54px); color: var(--gold); text-shadow: 0 0 20px rgba(255, 211, 107, 0.7), 0 2px 0 #000; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-align: center; }
+    .credit { font-size: 11px; color: var(--muted); text-align: center; margin-top: 8px; pointer-events: auto; }
+    .credit a { color: var(--muted); }
+    @media (max-width: 640px) {
+      .sub { display: none; }
+      .panel { gap: 10px 14px; padding: 10px; }
+      button { padding: 6px 10px; font-size: 12px; }
+    }
+  </style>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <div id="loading"><div><div class="big">Waking the elves…</div><div class="small" id="progress">0 / 0</div></div></div>
+  <div id="toast"></div>
+  <div id="ui">
+    <div class="top">
+      <div>
+        <h1>SHINE<br /><span>Christmas Village</span></h1>
+        <div class="sub">Santa and friends dance round the village tree. Drag to look around, scroll to zoom.</div>
+      </div>
+      <a class="back" href="/">← Back to SHINE</a>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="group">
+          <span class="label">Dance</span>
+          <div class="row" id="dances"></div>
+        </div>
+        <div class="group">
+          <span class="label">Sky</span>
+          <div class="row" id="skies"></div>
+        </div>
+        <div class="group">
+          <span class="label">Village</span>
+          <div class="row">
+            <button id="spin" aria-pressed="true">Orbit</button>
+            <button id="snowBtn" aria-pressed="true">Snow</button>
+            <button id="gift">Ho ho ho!</button>
+          </div>
+        </div>
+      </div>
+      <div class="credit">3D models by <a href="https://polyfork.dev/kit/christmas-village-fbc27a" target="_blank" rel="noopener">Polyfork · Christmas Village</a></div>
+    </div>
+  </div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { stage } from 'https://polyfork.dev/cdn/stage.mjs';
+import { animate } from 'https://polyfork.dev/cdn/clips.mjs';
+
+const CDN = 'https://polyfork.dev/cdn/';
+const SNOW = '#e6f0fb';   // the kit's one scene-wide knob: every part gets the same snow colour
+const FLOOR = 0.09;       // the kit's floor tiles are 9 cm thick; stand things on them at this height
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 400);
+camera.position.set(12, 7, 17);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.2, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minDistance = 5;
+controls.maxDistance = 50;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.45;
+
+const look = stage(renderer, scene, { time: 'night', shadowSpan: 52 });
+look.follow(new THREE.Object3D()); // keep the shadow map centred on the village square
+
+// ---------- loading helpers ----------
+const mods = new Map();
+let total = 0, done = 0;
+const progress = document.getElementById('progress');
+const tick = () => { progress.textContent = `${done} / ${total} decorations hung`; };
+const loadModule = (id) => { if (!mods.has(id)) mods.set(id, import(`${CDN}${id}.mjs`)); return mods.get(id); };
+
+/* Night glow. Each asset's `night` export names colour zones (a colour param, or an
+ * albedo) that light up after dark. Copy those triangles into an unlit overlay so
+ * bulbs, lamps and windows glow whatever the scene lights are doing. */
+const glowMaterials = [];
+function addNightGlow(mod, root, overrides) {
+  const night = mod.night;
+  if (!night || !mod.params) return;
+  const zones = [];
+  for (const [key, z] of Object.entries(night)) {
+    if (z.findable === false) continue;
+    const p = mod.params[key];
+    const hex = overrides[key] ?? z.albedo ?? (p && p.default);
+    if (!hex) continue;
+    zones.push({ albedo: new THREE.Color(hex), color: new THREE.Color(z.color || hex), intensity: z.intensity ?? 1 });
+  }
+  if (!zones.length) return;
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.color && o.name !== 'night-glow') meshes.push(o); });
+  const c = new THREE.Color();
+  for (const mesh of meshes) {
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const pos = g.attributes.position, col = g.attributes.color;
+    for (const zone of zones) {
+      const out = [];
+      for (let i = 0; i < pos.count; i += 3) {
+        c.fromBufferAttribute(col, i);
+        if (Math.abs(c.r - zone.albedo.r) + Math.abs(c.g - zone.albedo.g) + Math.abs(c.b - zone.albedo.b) > 0.04) continue;
+        for (let k = 0; k < 3; k++) out.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+      }
+      if (!out.length) continue;
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        color: zone.color.clone().multiplyScalar(0.75 + zone.intensity * 0.5),
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, fog: false,
+      });
+      mat.userData.base = mat.color.clone();
+      glowMaterials.push(mat);
+      const glow = new THREE.Mesh(gg, mat);
+      glow.name = 'night-glow';
+      glow.raycast = () => {};
+      mesh.add(glow);
+    }
+  }
+}
+
+const tickers = []; // models that animate themselves (baubles swing, signs sway…)
+async function place(id, { at = [0, 0, 0], ry = 0, params = {}, glow = true } = {}) {
+  total++; tick();
+  try {
+    const mod = await loadModule(id);
+    const knobs = { snowColor: SNOW, ...params };
+    const obj = mod.createAsset(knobs);
+    obj.position.set(...at);
+    obj.rotation.y = THREE.MathUtils.degToRad(ry);
+    obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (glow) addNightGlow(mod, obj, knobs);
+    if (typeof obj.userData.tick === 'function') tickers.push(obj);
+    scene.add(obj);
+    return obj;
+  } catch (err) {
+    console.warn(`Could not load ${id}`, err);
+    return null;
+  } finally { done++; tick(); }
+}
+
+const jobs = [];
+const P = (...a) => { const p = place(...a); jobs.push(p); return p; };
+
+// ---------- ground: fresh snow ----------
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(140, 48).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: 0xdfe9f5 })
+);
+ground.position.y = -0.01;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- the village square ----------
+P('village-christmas-tree-54277a', { at: [0, 0, 0], params: { lights: 'multicolour' } });
+for (const [x, z, ry] of [[2.6, 1.2, 20], [-2.4, 1.6, -30], [1.4, -2.6, 160], [-2.2, -1.8, 200]]) {
+  P('wrapped-present-pile-b2ddd9', { at: [x, 0, z], ry });
+}
+P('big-wrapped-present-57b639', { at: [0.2, 0, 2.9], ry: 10 });
+P('sack-of-toys-c53e9e', { at: [-1, 0, 2.8], ry: -20 });
+
+// path in through the candy-cane arch, lamp posts either side
+for (const z of [6, 10, 14, 18]) P('north-pole-lane-tile-f60767', { at: [0, 0, z], glow: false });
+P('candy-cane-arch-c17ce3', { at: [0, 0, 16] });
+for (const z of [8, 13]) {
+  P('garland-lamp-post-af02f0', { at: [-2.4, 0, z] });
+  P('garland-lamp-post-af02f0', { at: [2.4, 0, z], ry: 180 });
+}
+P('candy-cane-path-markers-2310e4', { at: [-1.6, 0, 19.5], ry: 90 });
+P('candy-cane-path-markers-2310e4', { at: [1.6, 0, 19.5], ry: -90 });
+P('north-pole-sign-post-a91f4d', { at: [3.6, 0, 18.6], ry: -20 });
+P('snowy-owl-9e83d6', { at: [3.6, 2.79, 18.6], ry: 20 });
+
+// ---------- Santa's workshop and the stable ----------
+P('santa-s-workshop-58f43b', { at: [0, 0, -16] });
+P('letters-to-santa-mailbox-f223e5', { at: [-3.4, 0, -10.6], ry: 15 });
+P('elf-toy-workbench-e3455d', { at: [-5.6, 0, -9.6], ry: 30 });
+P('elf-wrapping-table-96c704', { at: [5.4, 0, -9.6], ry: -30 });
+P('toy-shelf-3b4390', { at: [7.8, 0, -11.2], ry: -60 });
+P('reindeer-stable-ea3fc0', { at: [-16, 0, -12], ry: 60 });
+P('elf-workyard-shelter-3f589e', { at: [16, 0, -12], ry: -60 });
+
+// Santa's sleigh waiting by the workshop, two reindeer harnessed up front
+P('santa-s-sleigh-f1a047', { at: [9, 0, -4], ry: -40 });
+const reindeer = [];
+for (const [x, z] of [[11.3, -1.6], [12.6, -2.9]]) {
+  jobs.push(place('reindeer-20ef93', { at: [x, 0, z], ry: -40 }).then((r) => r && reindeer.push(r)));
+}
+
+// ---------- shops round the square ----------
+P('candy-shop-39a917', { at: [-12, 0, -2], ry: 90 });
+P('ornament-shop-de2663', { at: [-12, 0, 4], ry: 90 });
+P('hot-cocoa-stand-884f36', { at: [-12, 0, 10], ry: 90 });
+P('christmas-market-stall-e0ebe9', { at: [12, 0, -2], ry: -90 });
+P('christmas-lights-shop-62612d', { at: [-18, 0, 20], ry: 135 });
+P('north-pole-treat-table-91a6e4', { at: [-8.6, 0, 8.4], ry: 90 });
+P('gingerbread-house-8b9049', { at: [-8.6, 0.82, 8.4], ry: 90 });
+P('tree-lot-stand-89557d', { at: [16, 0, 18], ry: -135 });
+P('a-frame-cut-tree-7bb743', { at: [13, 0, 21], ry: -135 });
+P('cut-fir-in-a-21d18a', { at: [-8.8, 0, -6.4] });
+
+// ---------- the ice rink ----------
+const RX = 12, RZ = 10; // centre of a 2x2 rink, 8 m across
+for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) P('ice-rink-tile-aceb6a', { at: [RX + dx, 0, RZ + dz], glow: false });
+for (const d of [-2, 2]) {
+  P('rink-board-run-59a111', { at: [RX + d, 0, RZ - 4] });
+  P('rink-board-run-59a111', { at: [RX + d, 0, RZ + 4], ry: 180 });
+  P('rink-board-run-59a111', { at: [RX - 4, 0, RZ + d], ry: 90 });
+  P('rink-board-run-59a111', { at: [RX + 4, 0, RZ + d], ry: -90 });
+}
+P('pair-of-ice-skates-963142', { at: [RX - 4.6, 0, RZ - 4.6], ry: 45 });
+P('two-seat-toboggan-09392b', { at: [7.4, 0, 15.6], ry: 30 });
+P('wooden-runner-sled-30bcc1', { at: [6.2, 0, 13.4], ry: -20 });
+
+// ---------- snow play ----------
+P('snowman-18c02d', { at: [-5.8, 0, 7.4], ry: 30 });
+P('kids-snow-fort-c31153', { at: [-6, 0, 13.6], ry: 20 });
+P('snowball-pile-af4655', { at: [-4.4, 0, 12.4] });
+P('snowball-pile-af4655', { at: [-7.2, 0, 11.6] });
+P('snow-shovel-4196ff', { at: [-3.6, 0, 14.6], ry: 70 });
+P('giant-lawn-ornament-ball-a92ef6', { at: [5.4, 0, 6.6] });
+P('christmas-yard-inflatable-0a0c4e', { at: [-7.6, 0, 18.4], ry: 30 });
+for (const [x, z, ry] of [[4.6, 10.8, -60], [5.4, 9.4, -80], [-4.2, 9.8, 70]]) P('light-up-wireframe-reindeer-8627df', { at: [x, 0, z], ry });
+for (const [x, z] of [[-6.8, -3.2], [6.6, 3.6], [-3.6, -6.8]]) P('front-yard-fir-tree-0a278d', { at: [x, 0, z] });
+P('ploughed-snowbank-run-5d60bd', { at: [-16, 0, -2], ry: 90 });
+P('ploughed-snowbank-run-5d60bd', { at: [16, 0, 2], ry: -90 });
+// a SHINE nod: the snowplough is due a wash after this
+P('municipal-snowplough-truck-ab4ef7', { at: [19, 0, 4], ry: 180 });
+
+// ---------- the dancers ----------
+/* Polyfork's clip library changes over time, and animate() rejects a character if
+ * any one requested clip is missing. So read the live list first, ask only for
+ * clips that exist, and fall back along each move's list, ending on Idle. */
+const AVAILABLE = await fetch(`${CDN}anim-index.json`)
+  .then((r) => (r.ok ? r.json() : { clips: [] }))
+  .then((d) => new Set((d.clips || []).map((c) => c.name)))
+  .catch(() => new Set());
+const pick = (...names) => names.find((n) => AVAILABLE.has(n)) || 'Idle';
+
+const DANCES = [
+  { label: 'Dance', clip: pick('Dance') },
+  { label: 'Jingle jog', clip: pick('Jog', 'Run', 'Dance') },
+  { label: 'Snowball fight', clip: pick('Throw', 'Dance') },
+  { label: 'Head bob', clip: pick('Agree', 'Dance') },
+];
+let currentDance = DANCES[0];
+const dancers = [];
+const mixers = [];
+const CAST = [
+  'santa-0e0332',
+  'mrs-claus-e8be40',
+  'elf-toymaker-6f2ad7',
+  'elf-carrying-presents-d2dda9',
+  'caroler-e0234a',
+  'kid-in-a-puffy-c6164a',
+  'parent-carrying-a-cut-b77909',
+];
+const RING = 4.6; // metres from the tree trunk
+function dance(anim, d, { fade = 0.4, timeScale = 1 } = {}) {
+  const action = anim.play(d.clip, { fade, timeScale });
+  const len = action.getClip().duration;
+  if (len > 0) action.time = Math.random() * len; // a little out of step, like a real party
+}
+const ringHolders = [];
+CAST.forEach((id, i) => {
+  const a = Math.PI / 2 + (i / CAST.length) * Math.PI * 2; // Santa starts at the front
+  const at = [Math.cos(a) * RING, 0, Math.sin(a) * RING];
+  const ry = THREE.MathUtils.radToDeg(Math.atan2(at[0], at[2])); // face out of the ring
+  jobs.push(place(id, { at, ry }).then(async (obj) => {
+    if (!obj) return;
+    ringHolders.push({ obj, a });
+    try {
+      const clips = [...new Set(['Idle', ...DANCES.map((d) => d.clip)])];
+      const anim = await animate(obj, { clips });
+      mixers.push(anim);
+      dancers.push(anim);
+      dance(anim, currentDance, { fade: 0 });
+    } catch (err) { console.warn(`No clips for ${id}`, err); }
+  }));
+});
+
+// ---------- lights ----------
+const treeLight = new THREE.PointLight(0xffc56b, 14, 18, 1.4);
+treeLight.position.set(0, 4, 0);
+const redLight = new THREE.PointLight(0xff3b3b, 6, 14, 1.5);
+redLight.position.set(4, 2.6, 4);
+const greenLight = new THREE.PointLight(0x3bff8a, 5, 14, 1.5);
+greenLight.position.set(-4, 2.6, -4);
+const workshopLight = new THREE.PointLight(0xffd59a, 10, 18, 1.6);
+workshopLight.position.set(0, 4, -10);
+scene.add(treeLight, redLight, greenLight, workshopLight);
+
+// ---------- falling snow ----------
+const FLAKES = 2600, SPAN = 60, HEIGHT = 26;
+const flakePos = new Float32Array(FLAKES * 3);
+const flakeSpeed = new Float32Array(FLAKES);
+for (let i = 0; i < FLAKES; i++) {
+  flakePos[i * 3] = (Math.random() - 0.5) * SPAN;
+  flakePos[i * 3 + 1] = Math.random() * HEIGHT;
+  flakePos[i * 3 + 2] = (Math.random() - 0.5) * SPAN;
+  flakeSpeed[i] = 0.6 + Math.random() * 0.9;
+}
+const flakeGeo = new THREE.BufferGeometry();
+flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
+const flakeTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'); const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+})();
+const snow = new THREE.Points(flakeGeo, new THREE.PointsMaterial({ size: 0.16, map: flakeTex, transparent: true, depthWrite: false, color: 0xffffff, fog: false }));
+snow.frustumCulled = false;
+scene.add(snow);
+
+// ---------- UI ----------
+const danceRow = document.getElementById('dances');
+for (const d of DANCES) {
+  const b = document.createElement('button');
+  b.textContent = d.label; b.setAttribute('aria-pressed', String(d === currentDance));
+  b.onclick = () => {
+    currentDance = d;
+    danceRow.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    dancers.forEach((a) => dance(a, d));
+  };
+  danceRow.appendChild(b);
+}
+const SKIES = { 'Christmas Eve': 'night', 'Full moon': 'moonlit', 'Dusk': 'dusk', 'Snow day': 'overcast' };
+const skyRow = document.getElementById('skies');
+for (const [label, t] of Object.entries(SKIES)) {
+  const b = document.createElement('button');
+  b.textContent = label; b.setAttribute('aria-pressed', String(t === 'night'));
+  b.onclick = () => {
+    look.setTime(t);
+    skyRow.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  skyRow.appendChild(b);
+}
+const spin = document.getElementById('spin');
+spin.onclick = () => { controls.autoRotate = !controls.autoRotate; spin.setAttribute('aria-pressed', String(controls.autoRotate)); };
+const snowBtn = document.getElementById('snowBtn');
+snowBtn.onclick = () => { snow.visible = !snow.visible; snowBtn.setAttribute('aria-pressed', String(snow.visible)); };
+
+// "Ho ho ho!": the ring spins round the tree, everyone dances double time, the lights sparkle
+const toast = document.getElementById('toast');
+let spinUntil = 0, sparkleUntil = 0;
+document.getElementById('gift').onclick = () => {
+  const lines = ['Ho ho ho!', 'Merry Christmas!', 'Happy holidays!', 'Let it snow!', 'Sleigh bells ring…'];
+  toast.textContent = lines[Math.floor(Math.random() * lines.length)];
+  toast.style.opacity = 1;
+  setTimeout(() => (toast.style.opacity = 0), 1800);
+  spinUntil = clock.elapsedTime + 3;
+  sparkleUntil = clock.elapsedTime + 3;
+  dancers.forEach((a) => dance(a, DANCES[0], { fade: 0.2, timeScale: 1.7 }));
+  setTimeout(() => dancers.forEach((a) => dance(a, currentDance)), 3000);
+};
+
+// ---------- go ----------
+const clock = new THREE.Clock();
+const loading = document.getElementById('loading');
+const hideLoading = () => { if (!loading.isConnected) return; loading.style.opacity = 0; setTimeout(() => loading.remove(), 700); };
+Promise.allSettled(jobs).then(hideLoading);
+setTimeout(hideLoading, 15000); // never trap people behind the loading screen
+
+let ringAngle = 0;
+const deg = THREE.MathUtils.degToRad;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  for (const m of mixers) m.update(dt);
+  for (const o of tickers) o.userData.tick(t);
+
+  // the dance ring drifts round the tree, faster during "Ho ho ho!"
+  ringAngle += dt * (t < spinUntil ? 0.9 : 0.06);
+  for (const h of ringHolders) {
+    const a = h.a + ringAngle;
+    h.obj.position.set(Math.cos(a) * RING, 0, Math.sin(a) * RING);
+    h.obj.rotation.y = Math.atan2(h.obj.position.x, h.obj.position.z);
+  }
+
+  // reindeer: nod, flick ears and swish tails while they wait
+  reindeer.forEach((r, i) => {
+    const s = t * 1.6 + i * 1.7;
+    const set = (name, axis, v) => { const p = r.getObjectByName(name); if (p) p.rotation[axis] = deg(v); };
+    set('Neck', 'x', 7 + Math.sin(s) * 7);
+    set('Head', 'y', 12 + Math.sin(s * 0.5) * 12);
+    set('LeftEar', 'z', 9 + Math.sin(s * 3) * 9);
+    set('RightEar', 'z', -9 - Math.sin(s * 3 + 1) * 9);
+    set('Tail', 'x', -15 - Math.sin(s * 4) * 15);
+  });
+
+  // twinkle: bulbs and windows shimmer; sparkle harder on "Ho ho ho!"
+  const sparkle = t < sparkleUntil;
+  glowMaterials.forEach((m, i) => {
+    const k = sparkle ? (Math.sin(t * 18 + i * 2.1) > 0 ? 1.25 : 0.55) : 0.9 + Math.sin(t * 2.2 + i * 1.3) * 0.1;
+    m.color.copy(m.userData.base).multiplyScalar(k);
+  });
+  treeLight.intensity = 12 + Math.sin(t * 2.4) * 2 + (sparkle ? Math.random() * 8 : 0);
+  redLight.intensity = 5 + Math.sin(t * 1.7) * 2.5;
+  greenLight.intensity = 5 + Math.sin(t * 1.7 + Math.PI) * 2.5;
+
+  if (snow.visible) {
+    const arr = flakeGeo.attributes.position.array;
+    for (let i = 0; i < FLAKES; i++) {
+      arr[i * 3 + 1] -= flakeSpeed[i] * dt;
+      arr[i * 3] += Math.sin(t * 0.7 + i) * 0.004;
+      if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] += HEIGHT;
+    }
+    flakeGeo.attributes.position.needsUpdate = true;
+  }
+
+  controls.update();
+  look.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+
+addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
